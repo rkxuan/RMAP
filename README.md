@@ -1,4 +1,4 @@
-## HTAS
+## RATE
 
 This is the official implementation of "From Static to Dynamic: Towards Runtime Multi-Agent Topology Engineering via Progressive Next Layer Prediction"
 
