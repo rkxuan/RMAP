@@ -41,9 +41,10 @@ RATE/
 ```
 
 ## Implementation  
+For example:
 
 MMLU: 
 * `!python main/run_mmlu.py`
 
-AQuA: 
-* `!python main/run_aqua.py`
+Asynchow: 
+* `!python main/run_asynchow.py`
