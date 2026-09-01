@@ -36,7 +36,7 @@ RATE/
 │   └── trainer/                 # The dataloaders and trainers 
 │   └── utils/                   # Other needed functions or classes
 ├── main/                        # The codes for pre-processing datasets and running benchmark evaluations
-├── evaluator/                        # The evaluators for various tasks
+├── evaluator/                   # The evaluators for various tasks
 └── dataset/                     # The data of benchmark datasets
 ```
 
