@@ -1,0 +1,33 @@
+from typing import Optional
+from class_registry import ClassRegistry
+
+from rate.llm.llm import LLM
+
+class LLMRegistry:
+    registry = ClassRegistry()
+
+    @classmethod
+    def register(cls, *args, **kwargs):
+        return cls.registry.register(*args, **kwargs)
+    
+    @classmethod
+    def keys(cls):
+        return cls.registry.keys()
+
+    @classmethod
+    def get(cls, model_name: Optional[str] = None) -> LLM:
+        if model_name is None:
+            model_name = "gpt-4-1106-preview"
+        if model_name == 'mock':
+            model = cls.registry.get(model_name)
+        elif model_name == "deepseek":
+            model = cls.registry.get('DeepSeekChat', 'DeepSeek-V3')
+        elif model_name == 'gemini':
+            model = cls.registry.get('GeminiChat', 'gemini-3.1-flash-lite-preview')
+        elif model_name == 'llama':
+            model = cls.registry.get('LlamaChat', 'llama-4-scout')
+        elif model_name == 'qwen':
+            model = cls.registry.get("QwenChat", 'qwen3.5-35b-a3b')
+        else: # any version of GPTChat like "gpt-4-1106-preview"
+            model = cls.registry.get('GPTChat', model_name)
+        return model
