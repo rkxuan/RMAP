@@ -37,6 +37,24 @@ def cost_count(response, model_name):
         price = 0.0
         prompt_len = 0
         completion_len = 0
+    elif "gemini" in model_name:
+        branch = "gemini"
+        prompt_len = response.usage.prompt_tokens
+        completion_len = response.usage.completion_tokens
+        price = prompt_len * OPENAI_MODEL_INFO[branch][model_name]["input"] /1000 + \
+            completion_len * OPENAI_MODEL_INFO[branch][model_name]["output"] /1000
+    elif "llama" in model_name:
+        branch = "llama"
+        prompt_len = response.usage.prompt_tokens
+        completion_len = response.usage.completion_tokens
+        price = prompt_len * OPENAI_MODEL_INFO[branch][model_name]["input"] /1000 + \
+            completion_len * OPENAI_MODEL_INFO[branch][model_name]["output"] /1000
+    elif "Deepseek" in model_name:
+        branch = "Deepseek"
+        prompt_len = response.usage.prompt_tokens
+        completion_len = response.usage.completion_tokens
+        price = prompt_len * OPENAI_MODEL_INFO[branch][model_name]["input"] /1000 + \
+            completion_len * OPENAI_MODEL_INFO[branch][model_name]["output"] /1000
     else:
         branch = "other"
         price = 0.0
@@ -173,6 +191,27 @@ OPENAI_MODEL_INFO ={
             "1024×1024": 0.020,
             "512×512": 0.018,
             "256×256": 0.016
+        }
+    },
+
+    "gemini":{
+        "gemini-3.1-flash-lite-preview":{
+            "input": 0.00025, 
+            "output": 0.0015
+        }
+    },
+
+    "llama":{
+        "llama-4-scout":{
+            "input": 0.0002, 
+            "output": 0.0002
+        }
+    },
+
+    "Deepseek":{
+        "DeepSeek-V3":{
+            "input": 0.000272, 
+            "output": 0.001088
         }
     }
 }

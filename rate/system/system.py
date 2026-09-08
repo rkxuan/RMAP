@@ -108,6 +108,7 @@ class System():
         agent_semantic: str = "full",
         predict_cross_layer: bool = True,
         max_length: int = 5,  # to be > 1
+        max_agent_per_layer: int = 2, # If == 0, max_agent_per_layer is not used.
 
         device: str = 'cuda',
         lm: Optional[torch.nn.Module] = None,
@@ -130,6 +131,7 @@ class System():
         self.agent_semantic = agent_semantic
         self.predict_cross_layer = predict_cross_layer
         self.max_length = max_length
+        self.max_agent_per_layer = max_agent_per_layer
 
         self.device = device
         self.lm = lm
@@ -218,24 +220,24 @@ class System():
         task_id: str,
         raw_inputs: Optional[Message] = None,
     ):
-        torch.cuda.reset_peak_memory_stats(self.device)
+        #torch.cuda.reset_peak_memory_stats(self.device)
         agents = self.task2agents[task_id]
         parent_ids = self.task2parents[task_id]
         leave_ids = self.task2leaves[task_id]
 
         final_decision = AgentRegistry.get(self.final_agent_class, self.domain, self.model_name)
         self.add_agent(task_id, final_decision)
-        estart_time = time.time()
+        #estart_time = time.time()
         desc_emb = self.lm.embedding(final_decision.agent_description).reshape(-1)
         final_decision.desc_emb = desc_emb
-        Encoding_Time.instance().value.append((estart_time, time.time()))
+        #Encoding_Time.instance().value.append((estart_time, time.time()))
         if raw_inputs is not None:
             query_emb = self.lm.embedding(raw_inputs.task).reshape(-1)
             final_decision.topo_inputs.append(query_emb)
-            start_time = time.time()
+            #start_time = time.time()
 
         else:
-            start_time = time.time()
+            #start_time = time.time()
             parent_embs = []
             for parent_id in parent_ids:
                 parent = agents[parent_id]
@@ -257,7 +259,7 @@ class System():
                 self.add_edge(task_id, src_node, final_decision)
                 final_decision.topo_inputs.append(src_node.emb)
 
-        Ageneration_Time.instance().value.append((start_time, time.time()))
+        #Ageneration_Time.instance().value.append((start_time, time.time()))
 
         # if self.agent_semantic != "wo_topo":
         #    final_decision.topo_emb = torch.mean(torch.stack(final_decision.topo_inputs), dim=0)
@@ -265,14 +267,14 @@ class System():
 
         leave_ids.append(final_decision.id)
         self.task2decision[task_id] = final_decision
-        Ageneration_Memory.instance().value.append(torch.cuda.max_memory_allocated(self.device)/1024**2)
+        #Ageneration_Memory.instance().value.append(torch.cuda.max_memory_allocated(self.device)/1024**2)
 
     def leaf_prediction(
         self,
         task_id: str,
         raw_inputs: Optional[Message] = None,
     ):
-        torch.cuda.reset_peak_memory_stats(self.device)
+        #torch.cuda.reset_peak_memory_stats(self.device)
         agents = self.task2agents[task_id]
         parent_ids = self.task2parents[task_id]
         leave_ids = self.task2leaves[task_id]
@@ -285,7 +287,7 @@ class System():
                 raise Exception(f"Cannot find {agent_name} in the list of registered agents "
                                 f"({list(AgentRegistry.keys())})")
         if raw_inputs is not None:
-            estart_time = time.time()
+            #estart_time = time.time()
             parent_emb = self.lm.embedding(raw_inputs.task)
             query_emb = parent_emb.reshape(-1)
             leaf_desc_embs = []
@@ -294,16 +296,15 @@ class System():
                 leaf.desc_emb = desc_emb
                 leaf_desc_embs.append(desc_emb)
             leaf_desc_embs = torch.stack(leaf_desc_embs, dim=0)
-            Encoding_Time.instance().value.append((estart_time, time.time()))
+            #Encoding_Time.instance().value.append((estart_time, time.time()))
 
-            start_time = time.time()
+            #start_time = time.time()
             logits = self.leaf_predictor(parent_emb, leaf_desc_embs)
-            edgeindex = torch.where(logits > 0.5)[0].cpu().tolist()
-            # print("logits:", logits)
-            # print("edgeindex:", edgeindex)
-            if not edgeindex:  # there is no next leaf
-                return
-            for index in edgeindex:
+            k = min(self.max_agent_per_layer, logits.shape[0]) if self.max_agent_per_layer > 0 else logits.shape[0]
+            topk_probs, topk_idxs = torch.topk(logits, k)
+            for prob, index in zip(topk_probs.tolist(), topk_idxs.tolist()):
+                if prob <= 0.5:  
+                    break
                 new_node = potential_leaves[index]
                 new_node_id = self.add_agent(task_id, new_node)
                 new_node.topo_inputs.append(query_emb)
@@ -315,25 +316,23 @@ class System():
                 parent_embs.append(parent.emb)
             parent_embs = torch.stack(parent_embs)
 
-            estart_time = time.time()
+            #estart_time = time.time()
             leaf_desc_embs = []
             for leaf in potential_leaves:
                 desc_emb = self.lm.embedding(leaf.agent_description).reshape(-1)
                 leaf.desc_emb = desc_emb
                 leaf_desc_embs.append(desc_emb)
             leaf_desc_embs = torch.stack(leaf_desc_embs, dim=0)
-            Encoding_Time.instance().value.append((estart_time, time.time()))
+            #Encoding_Time.instance().value.append((estart_time, time.time()))
 
-            start_time = time.time()
+            #start_time = time.time()
             logits = self.leaf_predictor(parent_embs, leaf_desc_embs)
-            edgeindex = torch.where(logits > 0.5)[0]
-            if edgeindex.shape[0] == 0:  # there is no next leaf
-                return
-            src_indexs, dst_indexs = torch.div(edgeindex, len(potential_leaves),
-                                               rounding_mode='trunc'), edgeindex % len(
-                potential_leaves)
-
-            for src_index, dst_index in zip(src_indexs, dst_indexs):
+            k = min(self.max_agent_per_layer, logits.shape[0]) if self.max_agent_per_layer > 0 else logits.shape[0]
+            topk_probs, topk_idxs = torch.topk(logits, k)
+            for prob, index in zip(topk_probs.tolist(), topk_idxs.tolist()):
+                if prob <= 0.5:  # topk 概率降序，之后只会更低
+                    break
+                src_index, dst_index = index // len(potential_leaves), index % len(potential_leaves)
                 src_id = parent_ids[src_index]
                 src_node = agents[src_id]
                 new_node = potential_leaves[dst_index]
@@ -342,15 +341,15 @@ class System():
                     leave_ids.append(new_node_id)
                 self.add_edge(task_id, src_node, new_node)
                 new_node.topo_inputs.append(src_node.emb)
-        Ageneration_Time.instance().value.append((start_time, time.time()))
-        Ageneration_Memory.instance().value.append(torch.cuda.max_memory_allocated(self.device)/1024**2)
+        #Ageneration_Time.instance().value.append((start_time, time.time()))
+        #Ageneration_Memory.instance().value.append(torch.cuda.max_memory_allocated(self.device)/1024**2)
 
     def link_prediction(
         self,
         task_id: str
     ):
         torch.cuda.reset_peak_memory_stats(self.device)
-        start_time = time.time()
+        #start_time = time.time()
         agents = self.task2agents[task_id]
         ancestor_ids = self.task2ancestors[task_id]
         leave_ids = self.task2leaves[task_id]
@@ -366,9 +365,9 @@ class System():
         new_embs = self.sagent_encoder(new_desc_embs, new_topo_embs)
         for i, n in enumerate(new_nodes):
             n.emb = new_embs[i, :]
-        Encoding_Time.instance().value.append((start_time, time.time()))
+        #Encoding_Time.instance().value.append((start_time, time.time()))
 
-        start_time = time.time()
+        #start_time = time.time()
         if not ancestor_ids:
             return
         ancestor_embs = []
@@ -397,8 +396,8 @@ class System():
             self.add_edge(task_id, src_node, dst_node)
             dst_node.topo_inputs.append(src_node.emb)
         
-        Lgeneration_Time.instance().value.append((start_time, time.time()))
-        Lgeneration_Memory.instance().value.append(torch.cuda.max_memory_allocated(self.device)/1024**2)
+        #Lgeneration_Time.instance().value.append((start_time, time.time()))
+        #Lgeneration_Memory.instance().value.append(torch.cuda.max_memory_allocated(self.device)/1024**2)
         # dst_nodes = [agents[leave_id] for leave_id in leave_ids]
         # dst_desc_embs = [n.desc_emb for n in dst_nodes]
         # dst_desc_embs = torch.stack(dst_desc_embs)
@@ -422,15 +421,15 @@ class System():
         leave_ids = self.task2leaves[task_id]
         layers = self.task2layers[task_id]
 
-        start_time = time.time()
+        #start_time = time.time()
         for leave_id in leave_ids:
             current_tasks.append(asyncio.create_task(agents[leave_id].arun(raw_inputs, None)))
         await asyncio.gather(*current_tasks)
         layers.append(list(leave_ids))
 
-        Execution_Time.instance().value.append((start_time, time.time()))
+        #Execution_Time.instance().value.append((start_time, time.time()))
         if self.agent_semantic != "wo_running":
-            start_time = time.time()
+            #start_time = time.time()
             dst_nodes = [agents[leave_id] for leave_id in leave_ids]
             dst_desc_embs = torch.stack([n.desc_emb for n in dst_nodes])
             dst_topo_embs = torch.stack(
@@ -442,9 +441,9 @@ class System():
             for i, n in enumerate(dst_nodes):
                 n.emb = dst_embs[i, :]
                 n.output_emb = dst_ouput_embs[i, :]
-            Encoding_Time.instance().value.append((start_time, time.time()))
+            #Encoding_Time.instance().value.append((start_time, time.time()))
 
-        Encoding_Memory.instance().value.append(torch.cuda.max_memory_allocated(self.device)/1024**2)
+        #Encoding_Memory.instance().value.append(torch.cuda.max_memory_allocated(self.device)/1024**2)
         # dont use parent_ids = self.current_ids, this is just a definition
         ancestor_ids.extend(parent_ids)
         parent_ids.clear()
@@ -551,6 +550,12 @@ class System():
             probs = logits
 
             mask = torch.bernoulli(probs).bool()
+            ones = mask.nonzero(as_tuple=True)[0]
+            k = self.max_agent_per_layer if self.max_agent_per_layer > 0 else ones.shape[0]
+            if ones.shape[0] > k:
+                keep = ones[torch.randperm(ones.shape[0], device=ones.device)[:k]]
+                mask = torch.zeros_like(mask)
+                mask[keep] = True
             masks.append(mask)
 
             log_probs_ = torch.where(
@@ -588,6 +593,12 @@ class System():
             probs = logits
 
             mask = torch.bernoulli(probs).bool()
+            ones = mask.nonzero(as_tuple=True)[0]
+            k = self.max_agent_per_layer if self.max_agent_per_layer > 0 else ones.shape[0]
+            if ones.shape[0] > k:
+                keep = ones[torch.randperm(ones.shape[0], device=ones.device)[:k]]
+                mask = torch.zeros_like(mask)
+                mask[keep] = True
             masks.append(mask)
 
             log_probs_tensor = torch.where(

@@ -59,6 +59,8 @@ class Generator:
         final_agent_class: str,
         save_folder_path: str,
         evaluator: Any,
+        ngeneration: int = 300,
+        simulate: bool = False,
     ):
         # domain str: the domain of task
         # model_name: LLM backbone for agents and generator
@@ -76,6 +78,8 @@ class Generator:
         self.final_agent_info = (final_agent.agent_name, final_agent.agent_description)
         self.save_folder_path = save_folder_path
         self.evaluator = evaluator
+        self.ngeneration = ngeneration
+        self.simulate = simulate
 
     async def generate_system_for_query(
         self,
@@ -215,13 +219,16 @@ class Generator:
         if not os.path.exists(folder_path):
             os.makedirs(folder_path)
 
-        i_generated = []
-        file_path = os.path.join(folder_path, self.system_model_name + "_train_dynamic.jsonl")
-        if os.path.exists(file_path):  # have generated before
-            generated_graphs = JSONLReader.parse_file(file_path)
-            i_generated = [data["index"] for data in generated_graphs]
+        if self.simulate:
+            i_generated = []
+        else:
+            i_generated = []
+            file_path = os.path.join(folder_path, self.system_model_name + "_train_dynamic.jsonl")
+            if os.path.exists(file_path):  # have generated before
+                generated_graphs = JSONLReader.parse_file(file_path)
+                i_generated = [data["index"] for data in generated_graphs]
 
-        length = min(len(train_dataset), 300)
+        length = min(len(train_dataset), self.ngeneration)
 
         def eval_loader(batch_size: int) -> Iterator[Tuple[List[int], List[Any]]]:
             records = []
@@ -247,6 +254,9 @@ class Generator:
             for i_record, record in zip(i_record_batch, record_batch):
                 tasks.append(self.generate_system_for_query(i_record, record))
             graph_datas = await asyncio.gather(*tasks)
-            for graph in graph_datas:
-                graph.data2jsonl(file_path)
+            if self.simulate:
+                continue
+            else:
+                for graph in graph_datas:
+                    graph.data2jsonl(file_path)
             print("time: {:.3f}".format(time.time() - start_ts))
