@@ -1,10 +1,10 @@
-## RATE
+## RMAP
 
-This is the official implementation of "From Static to Dynamic: Towards Runtime Multi-Agent Topology Engineering via Progressive Next Layer Prediction"
+This is the official implementation of "From Static to Dynamic: Towards Runtime Multi-Agent Topology Planning via Progressive Next Layer Prediction"
 
-Our scheme is named as RATE (Runtime Multi-Agent Topology Engineering).
+Our scheme is named as RMAP (Runtime Multi-Agent Topology Planning).
 
-We will further fix the bugs, update the applications of HTAS in the future.
+We will further fix the bugs, update the applications of RMAP in the future.
 
 We refer to the <ins>GPTSwarm</ins> library to build our agentic graphs **src/** [https://github.com/metauto-ai/GPTSwarm](https://github.com/metauto-ai/GPTSwarm).
 
@@ -25,8 +25,8 @@ BASE_URL="" # for URL
 ## Code Structure
 
 ```
-RATE/
-├── rate/
+RMAP/
+├── rmap/
 │   ├── emb/                     # The agent encoders and decoders for generation
 │   ├── environment/             # The specific definations of agents
 │   ├── generator/               # The data generator for supervised training

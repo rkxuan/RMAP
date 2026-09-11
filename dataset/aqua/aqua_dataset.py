@@ -2,7 +2,7 @@ import re
 from typing import List, Union, Literal, Iterator, Any
 import random
 
-from rate.system import Message
+from rmap.system import Message
 
 def record_to_system_input(record):
     return Message(False, None, None, None, record["task"], None)

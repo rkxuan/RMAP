@@ -2,7 +2,7 @@ import pandas as pd
 from typing import Dict, Any, Union, List
 from collections.abc import Sequence
 from abc import ABC, abstractmethod
-from rate.system import Message
+from rmap.system import Message
 
 class BaseDataset(ABC, Sequence[Any]):
     @staticmethod

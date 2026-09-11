@@ -4,8 +4,8 @@ import pandas as pd
 from typing import Union, List, Literal
 import numpy as np
 
-from rate.system import Message
-from rate.utils.const import SELF_ROOT
+from rmap.system import Message
+from rmap.utils.const import SELF_ROOT
 from dataset.base_dataset import BaseDataset
 
 def record_to_system_input(record: pd.DataFrame) -> Message:

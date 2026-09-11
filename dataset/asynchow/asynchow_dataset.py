@@ -1,7 +1,7 @@
 import re
 from typing import List, Tuple, Union, Literal, Iterator, Any
 
-from rate.system import Message
+from rmap.system import Message
 
 def record_to_system_input(task:str):
     return Message(False, None, None, None, task, None)

@@ -11,10 +11,10 @@ from tqdm import tqdm
 from copy import deepcopy
 from typing import Iterable, Optional, Iterator, Union, Literal, List, Dict, Tuple, Any
 
-from rate.system import System, Agent, Message
-from rate.utils.log import result_logger
-from rate.utils.globals import PromptTokens, CompletionTokens
-from rate.environment.tools.coding.python_executor import PyExecutor
+from rmap.system import System, Agent, Message
+from rmap.utils.log import result_logger
+from rmap.utils.globals import PromptTokens, CompletionTokens
+from rmap.environment.tools.coding.python_executor import PyExecutor
 from evaluator.accuracy import Accuracy
 from dataset.base_dataset import BaseDataset
 from dataset.ds1000.ds1000_dataset import ds1000_answer_process, record_to_system_input

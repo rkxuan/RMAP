@@ -7,18 +7,18 @@ import datetime
 import warnings
 from typing import Union, Literal, Optional
 
-from rate.system import System
-from rate.trainer import Trainer, Trainer_, Post_Trainer
-from rate.lm import Language_Model
-from rate.generator import Generator, drop_failed
-from rate.emb import AgentEncoder, AgentEncoder_, LeafPredictor, LinkPredictor
-from rate.utils.dataset_edge_static import dataset_edge_static
-from rate.utils.log import result_logger
-from rate.utils.const import SELF_ROOT
-from rate.utils.str2bool import str2bool
-from rate.utils.globals import PromptTokens, CompletionTokens
-from rate.utils.filter_isomorphic_graphs import filtering_graphs
-from rate.environment.tools.reader.readers import JSONLReader
+from rmap.system import System
+from rmap.trainer import Trainer, Trainer_, Post_Trainer
+from rmap.lm import Language_Model
+from rmap.generator import Generator, drop_failed
+from rmap.emb import AgentEncoder, AgentEncoder_, LeafPredictor, LinkPredictor
+from rmap.utils.dataset_edge_static import dataset_edge_static
+from rmap.utils.log import result_logger
+from rmap.utils.const import SELF_ROOT
+from rmap.utils.str2bool import str2bool
+from rmap.utils.globals import PromptTokens, CompletionTokens
+from rmap.utils.filter_isomorphic_graphs import filtering_graphs
+from rmap.environment.tools.reader.readers import JSONLReader
 from evaluator.ds1000_evaluator import Evaluator
 from dataset.ds1000.ds1000_dataset import ds1000_data_process
 

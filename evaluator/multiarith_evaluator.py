@@ -11,9 +11,9 @@ from tqdm import tqdm
 from copy import deepcopy
 from typing import Iterable, Optional, Iterator, Union, Literal, List, Dict, Tuple, Any
 
-from rate.system import System, Agent, Message
-from rate.utils.log import result_logger
-from rate.utils.globals import PromptTokens, CompletionTokens
+from rmap.system import System, Agent, Message
+from rmap.utils.log import result_logger
+from rmap.utils.globals import PromptTokens, CompletionTokens
 from evaluator.accuracy import Accuracy
 from dataset.multiarith.multiarith_dataset import multiarith_get_predict, record_to_system_input
 
@@ -64,7 +64,7 @@ class Evaluator():
 
         total_time = 0
         for i_batch, record_batch in enumerate(eval_loader(batch_size=batch_size)):
-            self._system.flush_memory()
+            self._system.flush()
             print(f"Evaluation batch: {i_batch+1}/{num_batches}", end=" | ")
             start_ts = time.time()
             tasks = []
@@ -74,7 +74,7 @@ class Evaluator():
                 #assert edgelist is not None, "edgelist is None"
 
                 raw_inputs = record_to_system_input(record)
-                tasks.append(self._system.arun(raw_inputs))
+                tasks.append(self._system.darun(raw_inputs))
 
             answers_batch = await asyncio.gather(*tasks)
             batch_time = time.time() - start_ts

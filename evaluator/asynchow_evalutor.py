@@ -11,9 +11,9 @@ from tqdm import tqdm
 from copy import deepcopy
 from typing import Iterable, Optional, Iterator, Union, Literal, List, Dict, Tuple, Any
 
-from rate.system import System, Agent, Message
-from rate.utils.log import result_logger
-from rate.utils.globals import PromptTokens, CompletionTokens
+from rmap.system import System, Agent, Message
+from rmap.utils.log import result_logger
+from rmap.utils.globals import PromptTokens, CompletionTokens
 from evaluator.accuracy import Accuracy
 from dataset.asynchow.asynchow_dataset import record_to_system_input, asynchow_agent_answer_process
 from dataset.asynchow.asynchow_dataset import asynchow_system_answer_process, asynchow_judge

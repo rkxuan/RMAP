@@ -6,15 +6,15 @@ import argparse
 import datetime
 from typing import Union, Literal, Optional
 
-from rate.system import System
-from rate.trainer import Trainer, Post_Trainer
-from rate.lm import Language_Model
-from rate.generator import Generator
-from rate.utils.log import result_logger
-from rate.utils.const import SELF_ROOT
-from rate.utils.str2bool import str2bool
-from rate.utils.globals import PromptTokens, CompletionTokens
-from rate.environment.tools.reader.readers import JSONLReader
+from rmap.system import System
+from rmap.trainer import Trainer, Post_Trainer
+from rmap.lm import Language_Model
+from rmap.generator import Generator
+from rmap.utils.log import result_logger
+from rmap.utils.const import SELF_ROOT
+from rmap.utils.str2bool import str2bool
+from rmap.utils.globals import PromptTokens, CompletionTokens
+from rmap.environment.tools.reader.readers import JSONLReader
 from evaluator.gsm8k_evaluator import Evaluator
 from dataset.gsm8k.gsm8k_dataset import gsm_data_process
 
