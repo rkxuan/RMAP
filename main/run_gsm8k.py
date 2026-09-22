@@ -51,8 +51,8 @@ def parse_args():
     parser.add_argument('--agent_semantic', type=str, default='full',
                         choices=['full', 'wo_running', 'wo_topo'],
                         help="The type of topology among agents")
-    parser.add_argument('--max_length', type=int, default=5,
-                        help="The maximum length of the topology. Default 5.")
+    parser.add_argument('--max_length', type=int, default=8,
+                        help="The maximum length of the topology. Default 8.")
     args = parser.parse_args()
     return args
 
