@@ -40,15 +40,17 @@ class System():
         agent_semantic (str): how to describe the information of an agent.
         predict_cross_layer (bool): Whether to predict edges between layer <t and layer t+1 or not.
         device (str): The device the tensor is put on.
+        max_agent_per_layer (int): The maximum number of agents each layer.
+        max_cross_edge_per_agent (int): The maximum number of cross-layer edges each agent.
         max_length (int): The maximum number of steps for the system to answer a query.
 
         agent_encoder (torch.Tensor): The encoder of an agent.
         leaf_predictor (torch.Tensor): The predictor for leaf nodes in the topology.
         link_predictor (torch.Tensor): The predictor for edges in the topology.
 
-        self.task2ancestors (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) <t.
-        self.task2parents (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) t.
-        self.task2leaves (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) t+1.
+        task2ancestors (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) <t.
+        task2parents (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) t.
+        task2leaves (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) t+1.
 
     Methods:
         flush():
@@ -92,11 +94,11 @@ class System():
         random_darun(Message):
             Generate a system dynamically to answer a query with random sampling, return [log_probs, answer, nagent, nedge].
         simulated_darun(Message, task_id, List[torch.Tensor]):
-            Simulate the execution of a dynamic system with fixed trajectory, return new_log_probs
+            Simulate the execution of a dynamic system with fixed trajectory and without agent reasoning, return new_log_probs
         darun(Message):
-            Generate a system dynamically to answer a query.
+            Generate a system dynamically to answer a query, return answer.
         sarun(Message, Agents, Dict[str, Agent], List[Tuple[str, str]], Agent):
-            Execute a given system to answer a query.
+            Execute a given system to answer a query, return answer.
     """
 
     def __init__(
