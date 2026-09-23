@@ -6,21 +6,22 @@ import argparse
 import datetime
 from typing import Union, Literal, Optional
 
-from rate.system import System
-from rate.trainer import Trainer, Trainer_, Post_Trainer
-from rate.lm import Language_Model
-from rate.generator import Generator, drop_failed
-from rate.emb import AgentEncoder, AgentEncoder_, LeafPredictor, LinkPredictor
-from rate.utils.dataset_edge_static import dataset_edge_static
-from rate.utils.log import result_logger
-from rate.utils.const import SELF_ROOT
-from rate.utils.str2bool import str2bool
-from rate.utils.globals import PromptTokens, CompletionTokens
-from rate.utils.globals import Execution_Time, Encoding_Time
-from rate.utils.globals import Ageneration_Time, Lgeneration_Time
-from rate.utils.globals import Encoding_Memory, Ageneration_Memory, Lgeneration_Memory
-from rate.utils.filter_isomorphic_graphs import filtering_graphs
-from rate.environment.tools.reader.readers import JSONLReader, JSONReader
+from rmap.system import System
+from rmap.trainer import Trainer, Trainer_, Post_Trainer
+from rmap.lm import Language_Model
+from rmap.generator import Generator, drop_failed
+from rmap.emb import AgentEncoder, AgentEncoder_, LeafPredictor, LinkPredictor
+from rmap.utils.dataset_edge_static import dataset_edge_static
+from rmap.utils.log import result_logger
+from rmap.utils.const import SELF_ROOT
+from rmap.utils.str2bool import str2bool
+from rmap.utils.globals import Nagents, Nedges
+from rmap.utils.globals import PromptTokens, CompletionTokens
+from rmap.utils.globals import Execution_Time, Encoding_Time
+from rmap.utils.globals import Ageneration_Time, Lgeneration_Time
+from rmap.utils.globals import Encoding_Memory, Ageneration_Memory, Lgeneration_Memory
+from rmap.utils.filter_isomorphic_graphs import filtering_graphs
+from rmap.environment.tools.reader.readers import JSONLReader, JSONReader
 from evaluator.asynchow_evalutor import Evaluator
 
 def parse_args():
@@ -74,7 +75,7 @@ async def main():
     lm_name = args.lm_name
     domain = args.domain
     logger = result_logger("run_asynchow", datetime_str, vars(args))
-    limit_questions = 1 if debug else 153
+    limit_questions = 2 if debug else 153
     batch_size = 1 if debug else args.batch_size
     epochs = 50 if debug else args.epochs
     lr = args.lr
@@ -296,16 +297,13 @@ async def main():
     )
 
     print(f"Score: {score}")
-    print(f"Agent generation memory usage: {Ageneration_Memory.instance().calculate_peak_memory():.2f} MB")
-    print(f"Link generation memory usage: {Lgeneration_Memory.instance().calculate_peak_memory():.2f} MB")
-    print(f"Encoding memory usage: {Encoding_Memory.instance().calculate_peak_memory():.2f} MB")
-    print(f"Execution time: {Execution_Time.instance().calculate_time()}")
-    print(f"Encoding time: {Encoding_Time.instance().calculate_time()}")
-    print(f"Agent generation time: {Ageneration_Time.instance().calculate_time()}")
-    print(f"Link generation time: {Lgeneration_Time.instance().calculate_time()}")
+    avg_nedges = Nedges.instance().calculate_average()
+    avg_nagents = Nagents.instance().calculate_average()
     avg_completion_tokens = CompletionTokens.instance().value / (limit_questions)
     avg_prompt_tokens = PromptTokens.instance().value / (limit_questions)
     logger.get_tokens(avg_prompt_tokens + avg_completion_tokens)
+    logger.get_nedges(avg_nedges)
+    logger.get_agents(avg_nagents)
 
     if draw and system:
         system.display_topology(system.tasks[0], "run_aqua", datetime_str)

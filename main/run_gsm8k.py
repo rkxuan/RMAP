@@ -7,13 +7,17 @@ import datetime
 from typing import Union, Literal, Optional
 
 from rmap.system import System
-from rmap.trainer import Trainer, Post_Trainer
+from rmap.trainer import Trainer, Trainer_, Post_Trainer
 from rmap.lm import Language_Model
-from rmap.generator import Generator
+from rmap.generator import Generator, drop_failed
+from rmap.emb import AgentEncoder, AgentEncoder_, LeafPredictor, LinkPredictor
+from rmap.utils.dataset_edge_static import dataset_edge_static
 from rmap.utils.log import result_logger
 from rmap.utils.const import SELF_ROOT
 from rmap.utils.str2bool import str2bool
+from rmap.utils.globals import Nedges, Nagents
 from rmap.utils.globals import PromptTokens, CompletionTokens
+from rmap.utils.filter_isomorphic_graphs import filtering_graphs
 from rmap.environment.tools.reader.readers import JSONLReader
 from evaluator.gsm8k_evaluator import Evaluator
 from dataset.gsm8k.gsm8k_dataset import gsm_data_process
@@ -24,6 +28,8 @@ def parse_args():
                         help="The batch size of train and eval. Default 4")
     parser.add_argument('--model_name', type=str, default='gpt-4o-mini',
                         help="Model name, None runs the default ChatGPT4.")
+    parser.add_argument('--generator_model_name', type=str, default='gemini',
+                        help="Model name, None runs the default ChatGPT4.")
     parser.add_argument('--lm_name', type=str, default='MiniLM',
                         help="language model to embed texts.")
     parser.add_argument('--domain', type=str, default="gsm8k",
@@ -32,11 +38,11 @@ def parse_args():
                         help="visualize the topology or not")
     parser.add_argument('--debug', type=str2bool, default=False,
                         help="Set for a quick debug cycle")
-    parser.add_argument('--lr', type=float, default=0.001,
+    parser.add_argument('--predict_cross_layer', type=str2bool, default=True,
+                        help="Whether predict connections between <t and t+1.")
+    parser.add_argument('--lr', type=float, default=1e-4,
                         help='The learning rate for optimization')
-    parser.add_argument('--label_smoothing', type=float, default=0.1,
-                        help='The label smoothing for optimization')
-    parser.add_argument('--epochs', type=int, default=200,
+    parser.add_argument('--epochs', type=int, default=1000,
                         help="The number of optimization iterations. Default 200.")
     parser.add_argument("--post_rl", type=str2bool, default=False,
                         help="Whether use post-training with RL.")
@@ -56,7 +62,6 @@ def parse_args():
     args = parser.parse_args()
     return args
 
-
 async def main():
     datetime_str = datetime.datetime.now().strftime("%m-%d-%H-%M")
     agent_names = ["Inspector", "MathSolver", "MathematicalAnalyst", "MathProgrammingExpert"]
@@ -64,6 +69,7 @@ async def main():
     draw = args.draw
     debug = args.debug
     model_name = args.model_name
+    generator_model_name = args.generator_model_name
     lm_name = args.lm_name
     domain = args.domain
     logger = result_logger("run_gsm8k", datetime_str, vars(args))
@@ -76,11 +82,11 @@ async def main():
     ngroup = 2 if debug else args.ngroup
     ntrajectory = 2 if debug else args.ntrajectory
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    label_smoothing = args.label_smoothing
     agent_semantic = args.agent_semantic
+    predict_cross_layer = args.predict_cross_layer
     max_length = args.max_length
     dataset_save_folder_path = os.path.join(SELF_ROOT, "dataset")
-    model_save_folder_path = os.path.join(SELF_ROOT, "model")
+    model_save_folder_path = os.path.join(SELF_ROOT, "model", domain)
     if not os.path.exists(model_save_folder_path):
         os.makedirs(model_save_folder_path)
 
@@ -109,66 +115,133 @@ async def main():
         val_dataset=val_dataset,
     )
 
-    enc_path = os.path.join(model_save_folder_path, lm_name + "_" + agent_semantic + "_agent_encoder.pth")
-    leaf_pred_path = os.path.join(model_save_folder_path, lm_name + "_" + agent_semantic + "_leaf_predictor.pth")
-    link_pred_path = os.path.join(model_save_folder_path, lm_name + "_" + agent_semantic + "_link_predictor.pth")
-
-    if os.path.exists(enc_path) and os.path.exists(leaf_pred_path) and os.path.exists(link_pred_path):
-        agent_encoder = torch.load(enc_path).to(device)
-        leaf_predictor = torch.load(leaf_pred_path).to(device)
-        link_predictor = torch.load(link_pred_path).to(device)
-        lm = Language_Model(lm_name, device=device)
-
-    else:
+    dataset_file_path = os.path.join(dataset_save_folder_path, domain, model_name + "_train_dynamic.jsonl")
+    if not os.path.exists(dataset_file_path):
         generator = Generator(
             domain=domain,
             system=system,
+            system_model_name=model_name,
+            generating_model_name=generator_model_name,
             agent_names=agent_names,
-            model_name=model_name,
             final_agent_class="SystemDecision",
             save_folder_path=dataset_save_folder_path,
             evaluator=evaluator,
         )
+        await generator.generate_systems(train_dataset)
 
-        await generator.generate_systems(train_dataset[:200])
-        dataset_file_path = os.path.join(dataset_save_folder_path, domain, model_name + "_train_dynamic.jsonl")
-        datas = JSONLReader.parse_file(dataset_file_path)
-        datas = [data for data in datas if data["query"] is not None]
+    drop_failed(domain, model_name, dataset_save_folder_path)
+    datas = JSONLReader.parse_file(dataset_file_path)
+    datas = [data for data in datas if data["query"] is not None]
+    datas = filtering_graphs(datas)
+    _, total_inter_layer_edges, total_cross_layer_edges = dataset_edge_static(datas)
+    if total_cross_layer_edges < 0.02 * total_inter_layer_edges:
+        predict_cross_layer = False
 
-        trainer = Trainer(
-            datas=datas,
-            domain=domain,
-            agent_names=agent_names,
-            final_agent_class="SystemDecision",
-            lm_name=lm_name,
-            save_folder_path=model_save_folder_path,
-            logger=logger,
+    if predict_cross_layer:
+        senc_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + "_True_sagent_encoder.pth")
+        denc_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + "_True_dagent_encoder.pth")
+        leaf_pred_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + "_True_leaf_predictor.pth")
+        link_pred_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + "_True_link_predictor.pth")
+    else:
+        denc_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + "_False_agent_encoder.pth")
+        leaf_pred_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + "_False_leaf_predictor.pth")
+        senc_path = None
+        link_pred_path = None
 
-            lr=lr,
-            label_smoothing=label_smoothing,
-            epochs=epochs,
-            batch_size=batch_size,
-            device=device,
-            agent_semantic=agent_semantic,
-        )
+    if os.path.exists(denc_path):
+        lm = Language_Model(lm_name, device=device)
+        hidden_dim = lm.hidden_dim
+        dagent_encoder =  AgentEncoder(hidden_dim, device)
+        denc_state = torch.load(denc_path, map_location=device)
+        dagent_encoder.load_state_dict(denc_state)
+        leaf_predictor = LeafPredictor(hidden_dim, device)
+        leaf_pred_state = torch.load(leaf_pred_path, map_location=device)
+        leaf_predictor.load_state_dict(leaf_pred_state)
+        if predict_cross_layer:
+            sagent_encoder = AgentEncoder_(hidden_dim, device)
+            senc_state = torch.load(senc_path, map_location=device)
+            sagent_encoder.load_state_dict(senc_state)
+            link_predictor = LinkPredictor(hidden_dim, device)
+            link_pred_state = torch.load(link_pred_path, map_location=device)
+            link_predictor.load_state_dict(link_pred_state)
+        else:
+            sagent_encoder = None
+            link_predictor = None
+
+    else:
+        if predict_cross_layer:
+            trainer = Trainer(
+                datas=datas,
+                leafposs=total_inter_layer_edges,
+                linkposs=total_cross_layer_edges,
+                domain=domain,
+                agent_names=agent_names,
+                final_agent_class="SystemDecision",
+                lm_name=lm_name,
+                model_name=model_name,
+                save_folder_path=model_save_folder_path,
+                logger=logger,
+                lr=lr,
+                epochs=epochs,
+                batch_size=16,
+                device=device,
+                agent_semantic=agent_semantic,
+            )
+        else:
+            trainer = Trainer_(
+                datas=datas,
+                poss=total_inter_layer_edges,
+                domain=domain,
+                agent_names=agent_names,
+                final_agent_class="SystemDecision",
+                lm_name=lm_name,
+                model_name=model_name,
+                save_folder_path=model_save_folder_path,
+                logger=logger,
+                lr=lr,
+                epochs=epochs,
+                batch_size=16,
+                device=device,
+                agent_semantic=agent_semantic,
+            )
         trainer.train()
-
-        agent_encoder = torch.load(enc_path).to(device)
-        leaf_predictor = torch.load(leaf_pred_path).to(device)
-        link_predictor = torch.load(link_pred_path).to(device)
         lm = trainer.lm
+        hidden_dim = lm.hidden_dim
+        dagent_encoder =  AgentEncoder(hidden_dim, device)
+        denc_state = torch.load(denc_path, map_location=device)
+        dagent_encoder.load_state_dict(denc_state)
+        leaf_predictor = LeafPredictor(hidden_dim, device)
+        leaf_pred_state = torch.load(leaf_pred_path, map_location=device)
+        leaf_predictor.load_state_dict(leaf_pred_state)
+        if predict_cross_layer:
+            sagent_encoder = AgentEncoder_(hidden_dim, device)
+            senc_state = torch.load(senc_path, map_location=device)
+            sagent_encoder.load_state_dict(senc_state)
+            link_predictor = LinkPredictor(hidden_dim, device)
+            link_pred_state = torch.load(link_pred_path, map_location=device)
+            link_predictor.load_state_dict(link_pred_state)
+        else:
+            sagent_encoder = None
+            link_predictor = None
 
     if post_rl:
-        # Post_Trainer (sagent_encoder=None) saves state dicts with "_False_" prefix
-        post_denc_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + f"_PostTrain{nstep}" + "_False_dagent_encoder.pth")
-        post_leaf_pred_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + f"_PostTrain{nstep}" + "_False_leaf_predictor.pth")
+        if predict_cross_layer:
+            senc_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + f"_PostTrain{nstep}" + "_True_sagent_encoder.pth")
+            denc_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + f"_PostTrain{nstep}" + "_True_dagent_encoder.pth")
+            leaf_pred_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + f"_PostTrain{nstep}" + "_True_leaf_predictor.pth")
+            link_pred_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + f"_PostTrain{nstep}" + "_True_link_predictor.pth")
+        else:
+            denc_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + f"_PostTrain{nstep}" + "_False_agent_encoder.pth")
+            leaf_pred_path = os.path.join(model_save_folder_path, model_name + "_" + agent_semantic + f"_PostTrain{nstep}" + "_False_leaf_predictor.pth")
+            senc_path = None
+            link_pred_path = None
 
-        if not os.path.exists(post_denc_path):
+        if not os.path.exists(denc_path):
             post_trainer = Post_Trainer(
                 system=system,
                 lm=lm,
-                dagent_encoder=agent_encoder,
-                sagent_encoder=None,
+                dagent_encoder=dagent_encoder,
+                sagent_encoder=sagent_encoder,
                 leaf_predictor=leaf_predictor,
                 link_predictor=link_predictor,
                 train_dataset=train_dataset,
@@ -184,14 +257,31 @@ async def main():
 
             await post_trainer.train()
 
-        agent_encoder.load_state_dict(torch.load(post_denc_path, map_location=device))
-        leaf_predictor.load_state_dict(torch.load(post_leaf_pred_path, map_location=device))
+        dagent_encoder = AgentEncoder(hidden_dim, device)
+        denc_state = torch.load(denc_path, map_location=device)
+        dagent_encoder.load_state_dict(denc_state)
+        leaf_predictor = LeafPredictor(hidden_dim, device)
+        leaf_pred_state = torch.load(leaf_pred_path, map_location=device)
+        leaf_predictor.load_state_dict(leaf_pred_state)
 
-    system = evaluator.system
+        if predict_cross_layer:
+            sagent_encoder = AgentEncoder_(hidden_dim, device)
+            senc_state = torch.load(senc_path, map_location=device)
+            sagent_encoder.load_state_dict(senc_state)
+            link_predictor = LinkPredictor(hidden_dim, device)
+            link_pred_state = torch.load(link_pred_path, map_location=device)
+            link_predictor.load_state_dict(link_pred_state)
+        else:
+            sagent_encoder = None
+            link_predictor = None
+
+    system = evaluator._system
     system.lm = lm
-    system.agent_encoder = agent_encoder
+    system.dagent_encoder = dagent_encoder
+    system.sagent_encoder = sagent_encoder
     system.leaf_predictor = leaf_predictor
     system.link_predictor = link_predictor
+    system.predict_cross_layer = predict_cross_layer
 
     score = await evaluator.evaluate_system(
         limit_questions=limit_questions,
@@ -199,9 +289,14 @@ async def main():
     )
 
     print(f"Score: {score}")
+    avg_nedges = Nedges.instance().calculate_average()
+    avg_nagents = Nagents.instance().calculate_average()
     avg_completion_tokens = CompletionTokens.instance().value / (limit_questions)
     avg_prompt_tokens = PromptTokens.instance().value / (limit_questions)
+    logger.get_nedges(avg_nedges)
+    logger.get_agents(avg_nagents)
     logger.get_tokens(avg_prompt_tokens + avg_completion_tokens)
+
 
     if draw and system:
         system.display_topology(system.tasks[0], "run_gsm8k", datetime_str)

@@ -16,6 +16,7 @@ from rmap.utils.dataset_edge_static import dataset_edge_static
 from rmap.utils.log import result_logger
 from rmap.utils.const import SELF_ROOT
 from rmap.utils.str2bool import str2bool
+from rmap.utils.globals import Nedges, Nagents
 from rmap.utils.globals import PromptTokens, CompletionTokens
 from rmap.utils.filter_isomorphic_graphs import filtering_graphs
 from rmap.environment.tools.reader.readers import JSONLReader
@@ -292,9 +293,13 @@ async def main():
     )
 
     print(f"Score: {score}")
+    avg_nedges = Nedges.instance().calculate_average()
+    avg_nagents = Nagents.instance().calculate_average()
     avg_completion_tokens = CompletionTokens.instance().value / (limit_questions)
     avg_prompt_tokens = PromptTokens.instance().value / (limit_questions)
     logger.get_tokens(avg_prompt_tokens + avg_completion_tokens)
+    logger.get_nedges(avg_nedges)
+    logger.get_agents(avg_nagents)
 
     if draw and system:
         system.display_topology(system.tasks[0], "run_ds1000", datetime_str)

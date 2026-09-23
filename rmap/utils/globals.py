@@ -28,6 +28,24 @@ class CompletionTokens(Singleton):
     def __init__(self):
         self.value = 0.0
 
+class Nedges(Singleton):
+    def __init__(self):
+        self.value = []
+    def calculate_average(self):
+        if self.value:
+            return sum(self.value) / len(self.value)
+        else:
+            return 0.0
+
+class Nagents(Singleton):
+    def __init__(self):
+        self.value = []
+    def calculate_average(self):
+        if self.value:
+            return sum(self.value) / len(self.value)
+        else:
+            return 0.0
+
 class Execution_Time(Singleton):
     def __init__(self):
         self.value = []  # in async environment, record each (start_time, end_time)

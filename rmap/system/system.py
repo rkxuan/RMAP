@@ -11,6 +11,7 @@ from rmap.lm import Language_Model
 from rmap.emb import AgentEncoder, AgentEncoder_, LeafPredictor, LinkPredictor
 from rmap.utils.const import SELF_ROOT
 from rmap.utils.unionfind import UnionFind
+from rmap.utils.globals import Nedges, Nagents
 from rmap.utils.globals import Execution_Time, Encoding_Time
 from rmap.utils.globals import Ageneration_Time, Lgeneration_Time
 from rmap.utils.globals import Encoding_Memory, Ageneration_Memory, Lgeneration_Memory
@@ -40,17 +41,15 @@ class System():
         agent_semantic (str): how to describe the information of an agent.
         predict_cross_layer (bool): Whether to predict edges between layer <t and layer t+1 or not.
         device (str): The device the tensor is put on.
-        max_agent_per_layer (int): The maximum number of agents each layer.
-        max_cross_edge_per_agent (int): The maximum number of cross-layer edges each agent.
         max_length (int): The maximum number of steps for the system to answer a query.
 
         agent_encoder (torch.Tensor): The encoder of an agent.
         leaf_predictor (torch.Tensor): The predictor for leaf nodes in the topology.
         link_predictor (torch.Tensor): The predictor for edges in the topology.
 
-        task2ancestors (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) <t.
-        task2parents (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) t.
-        task2leaves (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) t+1.
+        self.task2ancestors (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) <t.
+        self.task2parents (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) t.
+        self.task2leaves (Dict[str, List[str]]): Mapping task_id -> ids of agents in layer (time) t+1.
 
     Methods:
         flush():
@@ -94,11 +93,11 @@ class System():
         random_darun(Message):
             Generate a system dynamically to answer a query with random sampling, return [log_probs, answer, nagent, nedge].
         simulated_darun(Message, task_id, List[torch.Tensor]):
-            Simulate the execution of a dynamic system with fixed trajectory and without agent reasoning, return new_log_probs
+            Simulate the execution of a dynamic system with fixed trajectory, return new_log_probs
         darun(Message):
-            Generate a system dynamically to answer a query, return answer.
+            Generate a system dynamically to answer a query.
         sarun(Message, Agents, Dict[str, Agent], List[Tuple[str, str]], Agent):
-            Execute a given system to answer a query, return answer.
+            Execute a given system to answer a query.
     """
 
     def __init__(
@@ -678,6 +677,17 @@ class System():
         probs = logits
 
         mask = torch.bernoulli(probs).bool()
+        if self.max_cross_edge_per_agent > 0:
+            k = self.max_cross_edge_per_agent
+            mask_2d = mask.view(len(ancestor_ids), len(leave_ids))
+            for j in range(mask_2d.shape[1]):
+                ones = mask_2d[:, j].nonzero(as_tuple=True)[0]
+                if ones.shape[0] > k:
+                    keep = ones[torch.randperm(ones.shape[0], device=ones.device)[:k]]
+                    col = torch.zeros_like(mask_2d[:, j])
+                    col[keep] = True
+                    mask_2d[:, j] = col
+            mask = mask_2d.reshape(-1)
         masks.append(mask)
 
         log_probs_tensor = torch.where(
@@ -1107,6 +1117,8 @@ class System():
 
             #print("The number of agents", len(self.task2agents[task_id]))
             #print("The number of edges", len(self.task2edgelist[task_id]))
+            Nagents.instance().value.append(len(self.task2agents[task_id]))
+            Nedges.instance().value.append(len(self.task2edgelist[task_id]))
             return self.task2decision[task_id].output
 
     async def sarun(

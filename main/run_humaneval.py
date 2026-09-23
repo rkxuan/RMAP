@@ -15,6 +15,7 @@ from rmap.utils.dataset_edge_static import dataset_edge_static
 from rmap.utils.log import result_logger
 from rmap.utils.const import SELF_ROOT
 from rmap.utils.str2bool import str2bool
+from rmap.utils.globals import Nedges, Nagents
 from rmap.utils.globals import PromptTokens, CompletionTokens
 from rmap.utils.filter_isomorphic_graphs import filtering_graphs
 from rmap.environment.tools.reader.readers import JSONLReader
@@ -73,7 +74,6 @@ async def main():
     lm_name = args.lm_name
     domain = args.domain
     logger = result_logger("run_humaneval", datetime_str, vars(args))
-    limit_questions = 2 if debug else 153
     batch_size = 1 if debug else args.batch_size
     epochs = 50 if debug else args.epochs
     lr = args.lr
@@ -97,7 +97,7 @@ async def main():
     train_dataset = dataset
     val_dataset = dataset
     limit_questions = 2 if debug else len(val_dataset)
-
+ 
     system = System(
         domain=domain,
         agent_names=agent_names,
@@ -288,8 +288,12 @@ async def main():
     )
 
     print(f"Score: {score}")
+    avg_nedges = Nedges.instance().calculate_average()
+    avg_nagents = Nagents.instance().calculate_average()
     avg_completion_tokens = CompletionTokens.instance().value / (limit_questions)
     avg_prompt_tokens = PromptTokens.instance().value / (limit_questions)
+    logger.get_nedges(avg_nedges)
+    logger.get_agents(avg_nagents)
     logger.get_tokens(avg_prompt_tokens + avg_completion_tokens)
 
     if draw and system:
