@@ -48,3 +48,6 @@ MMLU:
 
 Asynchow: 
 * `!python main/run_asynchow.py`
+
+## News
+* 🔥 **[2026/12/20]** Our work has been accepted by ICLR.
